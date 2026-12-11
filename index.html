@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" data-input="touch">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PROBRO">
+  <meta name="application-name" content="PROBRO OS">
+  <meta name="theme-color" content="#09090b">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="PROBRO OS — a console-style game launcher for iPhone with controller support.">
+  <title>PROBRO OS</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape)" href="icons/splash-2532x1170.png">
+  <link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="icons/splash-1170x2532.png">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="modulepreload" href="js/main.js">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div id="app" class="booting">
+    <div id="bg" aria-hidden="true"><div class="bg-layer"></div><div class="bg-layer"></div><div class="bg-shade"></div></div>
+    <header id="topbar"></header>
+    <main id="view"></main>
+    <footer id="hints" aria-hidden="true"></footer>
+  </div>
+
+  <div id="game"></div>
+
+  <div id="launching" aria-live="polite">
+    <div class="lc-art"></div>
+    <div class="lc-title"></div>
+    <div class="lc-bar"></div>
+  </div>
+
+  <div id="layers"></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <div id="boot">
+    <div class="boot-start">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.6 6.2h8.8a4.5 4.5 0 0 1 4.4 3.6l1 5.3a2.7 2.7 0 0 1-4.6 2.4l-1.9-2H8.7l-1.9 2a2.7 2.7 0 0 1-4.6-2.4l1-5.3a4.5 4.5 0 0 1 4.4-3.6z"/><path d="M7.6 9.6v3.2M6 11.2h3.2"/></svg>
+      <p>Touch the screen to start with sound<br>or press <span class="gl">A</span> on your controller</p>
+    </div>
+    <div class="boot-anim" aria-hidden="true">
+      <div class="boot-glow"></div>
+      <svg class="boot-mark" viewBox="0 0 100 100"><path d="M32 79V33a12 12 0 0 1 12-12h7a17 17 0 0 1 0 34h-3" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="boot-word">PROBRO</div>
+    </div>
+  </div>
+
+  <div id="rotate">
+    <div class="phone" aria-hidden="true"></div>
+    <div><strong>Turn your iPhone sideways</strong>PROBRO OS is designed for landscape.<br>If it doesn’t rotate, turn off Portrait Orientation Lock in Control Center.</div>
+  </div>
+
+  <div id="safe-probe" aria-hidden="true"></div>
+
+  <noscript><p style="padding:24px;color:#fff;font-family:sans-serif">PROBRO OS needs JavaScript.</p></noscript>
+</body>
+</html>
