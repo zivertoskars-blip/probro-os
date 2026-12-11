@@ -1,5 +1,5 @@
 // Bump together with VERSION in ../sw.js whenever anything in app/ changes.
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 
 export const ACCENTS = {
   blue: ['Blue', '#5b8cff'],

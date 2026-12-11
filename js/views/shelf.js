@@ -2,13 +2,14 @@
 import { el, btn, esc, suppressClicks } from '../ui.js';
 import { Focus } from '../focus.js';
 import { Sound } from '../sound.js';
-import { coverURL } from '../art.js';
+import { coverURL, coverImg } from '../covers.js';
 import { setAmbient } from '../ambient.js';
 import { icon } from '../icons.js';
 import { groupLabel, metaLine } from '../catalog.js';
 import { itemActions, itemOptions } from '../actions.js';
 
 const lastSelected = new Map(); // view key -> item id
+export const selectOn = (key, id) => lastSelected.set(key, id);
 
 export const SHELF_HINTS = [['a', 'Select'], ['b', 'Back'], ['x', 'Options'], [['lb', 'rb'], 'Sections']];
 
@@ -52,7 +53,7 @@ export function shelfView(container, { key, items: getItems, actions = itemActio
     const ghost = it.kind === 'add' || it.kind === 'link';
     const c = el('div', { class: `card f${ghost ? ' card-ghost' : ''}`, role: 'button', tabindex: '-1', 'aria-label': it.title });
     if (ghost) c.innerHTML = `<div class="ghost-in">${icon(it.icon || 'plus')}<span>${esc(it.title)}</span></div>`;
-    else c.append(el('img', { src: coverURL(it), alt: '', draggable: 'false', decoding: 'async' }));
+    else c.append(coverImg(it));
     c._nav = dir => {
       if (dir !== 'left' && dir !== 'right') return false;
       const n = index + (dir === 'right' ? 1 : -1);

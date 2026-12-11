@@ -1,4 +1,4 @@
-// PROBRO OS — original generated cover art (SVG). No external images are used.
+// PROBRO OS — original generated cover art (SVG), used for anything without an icon of its own.
 import { ICONS } from './icons.js';
 
 function rng(seed) {
@@ -97,18 +97,4 @@ export function coverSVG(art = {}) {
     + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`
     + `<radialGradient id="l" cx=".16" cy=".1" r=".95"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`
     + `<rect width="400" height="400" fill="url(#g)"/>${draw(rng(seed))}<rect width="400" height="400" fill="url(#l)"/>${g}</svg>`;
-}
-
-const cache = new Map();
-
-export function coverURL(item) {
-  if (!item) return '';
-  if (item.cover) return item.cover;
-  const key = JSON.stringify(item.art || {});
-  let url = cache.get(key);
-  if (!url) {
-    url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(coverSVG(item.art));
-    cache.set(key, url);
-  }
-  return url;
 }

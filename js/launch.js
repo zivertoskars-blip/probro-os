@@ -8,10 +8,11 @@
 import { store, recordLaunch } from './store.js';
 import { Sound } from './sound.js';
 import { el, openModal, toast, showLaunch, hideLaunch } from './ui.js';
-import { coverURL } from './art.js';
+import { coverURL } from './covers.js';
 import { getItem } from './catalog.js';
 import { textField, formModal } from './forms.js';
-import { startGame } from './games/runner.js';
+import { Game, startGame } from './games/runner.js';
+import { nav } from './nav.js';
 
 export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
@@ -37,6 +38,7 @@ export function launch(it) {
   if (!it) return;
   switch (it.kind) {
     case 'offline':
+      if (Game.suspended === it.id) { Sound.launch(); return Game.resume(); }
       recordLaunch(it.id);
       Sound.launch();
       return startGame(it.id);
@@ -114,6 +116,7 @@ export function openURL(url, it) {
   Sound.launch();
   if (it) showLaunch(it, coverURL(it));
   arm(it);
+  nav.leaving();
   // Navigate synchronously so a tap's user activation carries over to iOS.
   window.location.href = url;
 }
@@ -125,11 +128,13 @@ export function storeURL(id) {
 }
 
 export function openStore(id) {
+  nav.leaving();
   if (isIOS) window.location.href = storeURL(id);
   else openWeb(storeURL(id));
 }
 
 export function openWeb(url, it) {
+  nav.leaving();
   let w = null;
   try { w = window.open(url, '_blank'); } catch { w = null; }
   if (w) {
@@ -141,7 +146,7 @@ export function openWeb(url, it) {
   let m = null;
   const link = el('a', {
     class: 'btn f primary big', href: url, target: '_blank', rel: 'noopener',
-    onclick: () => { if (it) recordLaunch(it.id); setTimeout(() => m && m.close(), 50); },
+    onclick: () => { nav.leaving(); if (it) recordLaunch(it.id); setTimeout(() => m && m.close(), 50); },
   });
   link.innerHTML = '<span>Open in Safari</span>';
   m = openModal({

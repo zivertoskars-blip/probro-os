@@ -10,11 +10,14 @@ import { nav } from './nav.js';
 import { runBoot, bootActive } from './boot.js';
 import { Game } from './games/runner.js';
 import { registerSW } from './pwa.js';
+import { loadIcons } from './covers.js';
+import { allItems } from './catalog.js';
 import { ACCENTS } from './version.js';
 import { home, roblox, minecraft, remote, offline } from './views/hubs.js';
 import { library } from './views/library.js';
 import { settings, controllerTest } from './views/settings.js';
 import { profile } from './views/profile.js';
+import { selectOn } from './views/shelf.js';
 
 const VIEWS = { home, library, roblox, minecraft, remote, offline, settings, profile };
 const TABS = [['home', 'Home'], ['library', 'Library'], ['roblox', 'Roblox'], ['minecraft', 'Minecraft'], ['remote', 'Remote Play'], ['offline', 'Offline']];
@@ -97,6 +100,7 @@ function go(name, { focus = true } = {}) {
     if (focus) current.focus ? current.focus() : Focus.first(viewEl);
     return;
   }
+  if (currentName && currentName !== 'home') spot = where();
   try { current?.destroy?.(); } catch (e) { console.error(e); }
   setAmbient(null, 0);
   const c = el('div', { class: `view view-${name}` });
@@ -113,6 +117,74 @@ function cycle(d) {
   let i = ids.indexOf(currentName);
   if (i < 0) i = d > 0 ? -1 : 0;
   go(ids[(i + d + ids.length) % ids.length]);
+}
+
+// ---- "back to where I was" ----------------------------------------------------------------
+// The Xbox button goes Home, and pressed again it returns to the last place: same screen, same
+// item, or the game that was left running. The View button does the same in case iOS keeps the
+// Xbox button for itself.
+let spot = null;     // last place outside Home
+let gameSpot = null; // the place a suspended game was started from
+
+const labelOf = e => (e ? (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 80) : '');
+
+function where() {
+  const at = Focus.layers.length ? Focus.layers[0].prev : Focus.current;
+  const i = [...viewEl.querySelectorAll('.f')].indexOf(at);
+  return { view: currentName, i, label: i < 0 ? '' : labelOf(at) };
+}
+
+function restore(s) {
+  go(s.view);
+  if (!s.label) return;
+  const all = [...viewEl.querySelectorAll('.f')];
+  const hit = labelOf(all[s.i]) === s.label ? all[s.i] : all.find(e => labelOf(e) === s.label);
+  if (hit) Focus.set(hit);
+}
+
+function homeKey() {
+  if (Game.active) {
+    const id = Game.id;
+    const from = where();
+    Sound.back();
+    if (Game.suspend()) {
+      gameSpot = from;
+      selectOn('home', id);
+      toast(`${Game.title} is paused`, { sub: Input.source === 'touch' ? 'Choose Resume to go back to it.' : 'Press the same button again to go back to it.' });
+    }
+    go('home');
+    return;
+  }
+  if (Focus.layers.length) {
+    // Never throw away a half-filled form.
+    if (Focus.layers.some(l => l.el.querySelector('.form-panel'))) { Sound.bump(); return; }
+    for (let n = Focus.layers.length; n > 0 && Focus.layers.length; n--) Focus.top().onBack?.();
+    if (Focus.layers.length || currentName === 'home') return;
+  }
+  if (currentName !== 'home') { Sound.back(); go('home'); return; }
+  if (Game.suspended) { Sound.select(); if (gameSpot) restore(gameSpot); Game.resume(); return; }
+  if (spot) { Sound.select(); restore(spot); return; }
+  Sound.bump();
+  current?.focus?.();
+}
+
+// iOS may unload PROBRO while another game is in front. Remember the place when one is opened, so
+// the next start goes straight back to it instead of beginning again at the start screen.
+const RETURN_KEY = 'probro-return';
+const RETURN_MS = 6 * 3600 * 1000;
+const forgetReturn = () => { try { localStorage.removeItem(RETURN_KEY); } catch {} };
+
+nav.leaving = () => {
+  try { localStorage.setItem(RETURN_KEY, JSON.stringify({ t: Date.now(), ...where() })); } catch {}
+  setTimeout(() => { if (!document.hidden) forgetReturn(); }, 5000); // nothing opened after all
+};
+
+function takeReturn() {
+  try {
+    const r = JSON.parse(localStorage.getItem(RETURN_KEY) || 'null');
+    forgetReturn();
+    return r && VIEWS[r.view] && Date.now() - r.t < RETURN_MS ? r : null;
+  } catch { return null; }
 }
 
 nav.go = go;
@@ -147,9 +219,10 @@ function quickMenu() {
 
 function onAction(name, info) {
   if (bootActive()) return;
-  if (Game.active && !Focus.layers.length) { Game.input(name, info); return; }
   const top = Focus.top();
   if (top && top.trap && top.trap(name, info)) return;
+  if (name === 'home') { homeKey(); return; }
+  if (Game.active && !top) { Game.input(name, info); return; }
   switch (name) {
     case 'up': case 'down': case 'left': case 'right':
       if (!Focus.move(name) && !info.repeat) Sound.bump();
@@ -172,8 +245,8 @@ function onAction(name, info) {
     case 'menu':
       if (Game.active) back(); else quickMenu();
       break;
-    case 'view': case 'home':
-      if (!Focus.layers.length && !Game.active) { Sound.back(); go('home'); }
+    case 'view':
+      homeKey();
       break;
   }
 }
@@ -222,20 +295,24 @@ async function start() {
     if (topic === 'all') { const n = currentName; currentName = ''; go(n); refreshAmbient(); }
   });
 
-  addEventListener('online', () => { netEl.hidden = true; });
+  const icons = () => { loadIcons(allItems()).catch(e => console.warn('PROBRO: icons', e)); };
+  store.on(topic => { if (topic === 'items' || topic === 'all') icons(); });
+  addEventListener('online', () => { netEl.hidden = true; icons(); });
   addEventListener('offline', () => { netEl.hidden = false; });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { hideLaunch(); tickClock(); Sound.wake(); }
+    if (!document.hidden) { forgetReturn(); hideLaunch(); tickClock(); Sound.wake(); }
   });
   document.getElementById('launching')?.addEventListener('click', hideLaunch);
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   registerSW();
+  icons();
 
-  go('home', { focus: false });
-  await runBoot(store.settings.bootMode);
+  const back = takeReturn();
+  go(back ? back.view : 'home', { focus: false });
+  await runBoot(back ? 'off' : store.settings.bootMode);
   appEl.classList.remove('booting');
-  if (!Focus.layers.length) current?.focus?.();
+  if (!Focus.layers.length) { if (back) restore(back); else current?.focus?.(); }
 }
 
 start().catch(err => {

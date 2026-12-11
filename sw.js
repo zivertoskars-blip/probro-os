@@ -1,7 +1,9 @@
 // PROBRO OS service worker: keeps the whole console available offline.
 // Bump VERSION (and VERSION in js/version.js) whenever any file changes.
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const CACHE = `probro-${VERSION}`;
+const ICONS = 'probro-icons'; // official app icons; kept across updates (see js/covers.js)
+const ICON_HOSTS = /(^|\.)(mzstatic\.com|play\.xbox\.com|play\.geforcenow\.com)$/;
 
 const ASSETS = [
   './',
@@ -13,6 +15,7 @@ const ASSETS = [
   'js/store.js',
   'js/icons.js',
   'js/art.js',
+  'js/covers.js',
   'js/sound.js',
   'js/input.js',
   'js/focus.js',
@@ -36,6 +39,9 @@ const ASSETS = [
   'js/games/shatter.js',
   'js/games/drift.js',
   'icons/icon.svg',
+  'icons/games/trail.svg',
+  'icons/games/shatter.svg',
+  'icons/games/drift.svg',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -53,7 +59,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (key.startsWith('probro-') && key !== CACHE) await caches.delete(key);
+      if (key.startsWith('probro-') && key !== CACHE && key !== ICONS) await caches.delete(key);
     }
     await self.clients.claim();
   })());
@@ -61,13 +67,29 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('message', event => {
   if (event.data === 'skip-waiting') self.skipWaiting();
+  if (event.data && Array.isArray(event.data.icons)) event.waitUntil(Promise.allSettled(event.data.icons.map(iconResponse)));
 });
+
+async function iconResponse(url) {
+  const cache = await caches.open(ICONS);
+  const hit = await cache.match(url);
+  if (hit) return hit;
+  const res = await fetch(url, { mode: 'no-cors', credentials: 'omit' });
+  if (res.ok || res.type === 'opaque') await cache.put(url, res.clone());
+  return res;
+}
+
+const isIcon = (req, url) => req.destination === 'image' && url.protocol === 'https:'
+  && (ICON_HOSTS.test(url.hostname) || url.pathname === '/apple-touch-icon.png');
 
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) {
+    if (isIcon(req, url)) event.respondWith(iconResponse(req.url).catch(() => Response.error()));
+    return;
+  }
 
   if (req.mode === 'navigate') {
     event.respondWith((async () => {

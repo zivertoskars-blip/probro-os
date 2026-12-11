@@ -2,7 +2,7 @@
 import { el, btn, avatarEl, toast } from '../ui.js';
 import { Focus } from '../focus.js';
 import { store } from '../store.js';
-import { coverURL } from '../art.js';
+import { coverURL, coverImg } from '../covers.js';
 import { setAmbient } from '../ambient.js';
 import { allItems, OFFLINE, fmtDuration } from '../catalog.js';
 import { launch } from '../launch.js';
@@ -67,13 +67,13 @@ export function profile(container) {
         stat('In your library', all.length)),
       el('h3', { class: 'pf-h', text: 'Best scores' }),
       el('div', { class: 'pf-scores' }, OFFLINE.map(g => el('div', { class: 'pf-score' },
-        el('img', { src: coverURL(g), alt: '' }),
+        coverImg(g),
         el('span', { text: g.title }),
         el('b', { text: String(store.data.scores[g.id] || 0) })))),
       el('h3', { class: 'pf-h', text: 'Recently played' }),
       recent.length
         ? el('div', { class: 'pf-recent', 'data-zone': 'pfr' }, recent.map(it => {
-          const t = el('button', { type: 'button', class: 'mini f', 'aria-label': it.title }, el('img', { src: coverURL(it), alt: '' }));
+          const t = el('button', { type: 'button', class: 'mini f', 'aria-label': it.title }, coverImg(it));
           t.addEventListener('click', () => launch(it));
           t._onFocus = () => setAmbient(coverURL(it));
           return t;

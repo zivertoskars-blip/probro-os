@@ -3,13 +3,14 @@ import { el, btn, openModal, toast, confirmModal } from './ui.js';
 import { store, uid } from './store.js';
 import { launch, launchMethod, shortcutGuide, openStore, editPcHost } from './launch.js';
 import { groupLabel, metaLine, isOnHome, toggleHome } from './catalog.js';
-import { textField, segField, formModal, pickImage } from './forms.js';
-import { coverURL } from './art.js';
+import { textField, segField, formModal, coverField } from './forms.js';
+import { coverImg, searchIcons } from './covers.js';
+import { Game } from './games/runner.js';
 
 export function itemActions(it) {
   if (!it) return [];
   if (it.kind === 'add' || it.kind === 'link') return [{ label: it.action || it.title, icon: it.icon || 'plus', run: it.run }];
-  const play = { label: it.verb || 'Play', icon: 'play', run: () => launch(it) };
+  const play = { label: Game.suspended === it.id ? 'Resume' : it.verb || 'Play', icon: 'play', run: () => launch(it) };
   const more = { label: 'Options', icon: 'more', iconOnly: true, run: () => itemOptions(it) };
   switch (it.kind) {
     case 'offline': return [play, { label: 'How to play', icon: 'info', run: () => howTo(it) }, more];
@@ -65,7 +66,7 @@ export function detailsSheet(it) {
     onClick: () => { m.close(); a.run(); },
   }));
   const content = el('div', { class: 'sheet' },
-    el('img', { class: 'sheet-art', src: coverURL(it), alt: '' }),
+    coverImg(it, { class: 'sheet-art' }),
     el('div', { class: 'sheet-body' },
       el('div', { class: 'd-eyebrow' }, groupLabel(it), metaLine(it) ? el('span', { class: 'meta', text: `· ${metaLine(it)}` }) : null),
       el('h2', { class: 'sheet-title', text: it.title }),
@@ -112,26 +113,29 @@ export function parsePlaceId(s) {
   return m ? m[1] : null;
 }
 
+const STORAGE_FULL = 'Storage is full. Try a smaller icon or remove something first.';
+
 export function editPlace(id) {
   const p = id ? store.data.places.find(x => x.id === id) : null;
   const name = textField({ label: 'Name', value: p ? p.title : '', placeholder: 'e.g. My favorite obby', autocap: 'words', maxlength: 40 });
   const link = textField({ label: 'Experience link or Place ID', value: p ? p.placeId : '', placeholder: 'roblox.com/games/1234567890/… or 1234567890', inputmode: 'url' });
+  const cover = coverField({ value: p?.cover });
   formModal({
     title: p ? 'Edit experience' : 'Add a Roblox experience',
     sub: 'Paste the experience’s roblox.com/games/… address, or type its Place ID.',
-    fields: [name, link],
+    fields: [name, link, cover],
     submit: p ? 'Save' : 'Add',
     onSubmit: () => {
       const placeId = parsePlaceId(link.value);
       if (!placeId) return 'That doesn’t look like a roblox.com/games/… link or a Place ID.';
       const title = name.value || `Experience ${placeId}`;
-      if (p) Object.assign(p, { title, placeId });
+      if (p) Object.assign(p, { title, placeId, cover: cover.value });
       else {
         const nid = uid('rbx');
-        store.data.places.push({ id: nid, title, placeId });
+        store.data.places.push({ id: nid, title, placeId, cover: cover.value });
         store.data.home.pinned.unshift(nid);
       }
-      store.save();
+      if (!store.save(true)) return STORAGE_FULL;
       store.emit('items');
       toast(p ? 'Experience updated' : `${title} added`);
       return null;
@@ -144,10 +148,11 @@ export function editServer(id) {
   const name = textField({ label: 'Name', value: s ? s.title : '', placeholder: 'e.g. Friends’ server', autocap: 'words', maxlength: 40 });
   const host = textField({ label: 'Server address', value: s ? s.host : '', placeholder: 'play.example.net or 192.168.1.30', inputmode: 'url' });
   const port = textField({ label: 'Port', value: s ? String(s.port) : '19132', placeholder: '19132', inputmode: 'numeric', maxlength: 5 });
+  const cover = coverField({ value: s?.cover });
   formModal({
     title: s ? 'Edit server' : 'Add a Minecraft server',
     sub: 'Bedrock Edition servers only (the version Minecraft uses on iPhone). The default port is 19132.',
-    fields: [name, host, port],
+    fields: [name, host, port, cover],
     submit: s ? 'Save' : 'Add',
     onSubmit: () => {
       const h = host.value.replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
@@ -155,13 +160,13 @@ export function editServer(id) {
       const p = Number(port.value || 19132);
       if (!Number.isInteger(p) || p < 1 || p > 65535) return 'The port must be a number from 1 to 65535.';
       const title = name.value || h;
-      if (s) Object.assign(s, { title, host: h, port: p });
+      if (s) Object.assign(s, { title, host: h, port: p, cover: cover.value });
       else {
         const nid = uid('mc');
-        store.data.servers.push({ id: nid, title, host: h, port: p });
+        store.data.servers.push({ id: nid, title, host: h, port: p, cover: cover.value });
         store.data.home.pinned.unshift(nid);
       }
-      store.save();
+      if (!store.save(true)) return STORAGE_FULL;
       store.emit('items');
       toast(s ? 'Server updated' : `${title} added`);
       return null;
@@ -178,7 +183,6 @@ const TYPE_HELP = {
 export function editCustom(id, hub = 'library') {
   const c = id ? store.data.custom.find(x => x.id === id) : null;
   let type = c ? c.type : (hub === 'remote' ? 'web' : 'scheme');
-  let cover = c ? c.cover : null;
   const name = textField({ label: 'Name', value: c ? c.title : '', placeholder: 'Game or service name', autocap: 'words', maxlength: 40 });
   const value = textField({ label: TYPE_HELP[type][0], value: c ? c.value : '', placeholder: TYPE_HELP[type][1], inputmode: type === 'shortcut' ? 'text' : 'url' });
   const help = el('p', { class: 'field-help', text: TYPE_HELP[type][2] });
@@ -194,16 +198,11 @@ export function editCustom(id, hub = 'library') {
       help.textContent = TYPE_HELP[v][2];
     },
   });
-  const preview = el('span', { class: 'cover-preview' });
-  const showCover = () => { preview.style.backgroundImage = cover ? `url("${cover}")` : ''; preview.classList.toggle('empty', !cover); };
-  showCover();
-  const coverBtn = btn('Choose cover', { icon: 'image', small: true, onClick: async () => { const img = await pickImage(); if (img) { cover = img; showCover(); } } });
-  const clearBtn = btn('Use default', { small: true, onClick: () => { cover = null; showCover(); } });
-  const coverRow = el('div', { class: 'field' }, el('span', { class: 'field-label', text: 'Cover (optional)' }), el('div', { class: 'cover-row' }, preview, coverBtn, clearBtn));
+  const cover = coverField({ value: c?.cover, search: () => (name.value ? searchIcons(name.value) : null) });
 
   formModal({
     title: c ? 'Edit' : 'Add to PROBRO',
-    fields: [seg, name, value, help, coverRow],
+    fields: [seg, name, value, help, cover],
     submit: c ? 'Save' : 'Add',
     onSubmit: () => {
       const title = name.value;
@@ -216,13 +215,13 @@ export function editCustom(id, hub = 'library') {
         if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) return 'An app link starts with the app’s scheme, like appname://';
         if (/^(javascript|data|vbscript|file|blob):/i.test(v)) return 'That kind of link isn’t allowed.';
       } else if (!v) return 'Enter the shortcut’s exact name.';
-      if (c) Object.assign(c, { title, type, value: v, cover });
+      if (c) Object.assign(c, { title, type, value: v, cover: cover.value });
       else {
         const nid = uid('my');
-        store.data.custom.push({ id: nid, title, type, value: v, cover, hub });
+        store.data.custom.push({ id: nid, title, type, value: v, cover: cover.value, hub });
         store.data.home.pinned.unshift(nid);
       }
-      if (!store.save(true)) return 'Storage is full. Try a smaller cover or remove something first.';
+      if (!store.save(true)) return STORAGE_FULL;
       store.emit('items');
       toast(c ? 'Saved' : `${title} added`);
       return null;

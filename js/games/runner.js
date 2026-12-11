@@ -4,7 +4,7 @@ import { Sound } from '../sound.js';
 import { store, addPlayTime } from '../store.js';
 import { el, openModal } from '../ui.js';
 import { icon } from '../icons.js';
-import { hexA } from './kit.js';
+import { hexA, banner } from './kit.js';
 import trail from './trail.js';
 import shatter from './shatter.js';
 import drift from './drift.js';
@@ -15,10 +15,16 @@ const STEP = 1 / 120;
 let S = null;
 
 export const Game = {
-  get active() { return !!S; },
+  get active() { return !!S && !S.suspended; },
+  // Id of a game left running in the background with the Xbox button, or null.
+  get suspended() { return S && S.suspended ? S.id : null; },
+  get id() { return S ? S.id : null; },
+  get title() { return S ? S.def.title : ''; },
+  suspend,
+  resume: resumeSuspended,
   input(name, info) {
     if (!S) return;
-    if (name === 'menu' || name === 'b' || name === 'view' || name === 'home') {
+    if (name === 'menu' || name === 'b' || name === 'view') {
       if (!info.repeat) pause();
       return;
     }
@@ -68,7 +74,7 @@ export function startGame(id) {
     gameOver: score => over(score),
   };
 
-  S = { id, def, ctx, canvas, layer, api, presses, inst: null, paused: false, over: false, raf: 0, last: performance.now(), acc: 0, playMs: 0 };
+  S = { id, def, ctx, canvas, layer, api, presses, inst: null, paused: false, suspended: false, over: false, menu: null, hold: 0, raf: 0, last: performance.now(), acc: 0, playMs: 0 };
 
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -106,7 +112,10 @@ function frame(now) {
   let dt = (now - S.last) / 1000;
   S.last = now;
   if (dt > 0.1) dt = 0.1;
-  if (!S.paused && !S.over) {
+  if (S.hold > 0) {
+    S.hold -= dt; // a moment to get ready after coming back to the game
+    S.presses.clear();
+  } else if (!S.paused && !S.over) {
     S.playMs += dt * 1000;
     S.acc += dt;
     let n = 0;
@@ -118,14 +127,20 @@ function frame(now) {
       if (!S || S.over) break;
     }
   }
-  if (S) S.inst.draw(S.ctx);
+  if (!S) return;
+  S.inst.draw(S.ctx);
+  if (S.hold > 0) {
+    S.ctx.fillStyle = 'rgba(7,7,10,0.72)';
+    S.ctx.fillRect(0, 0, S.api.w, S.api.h);
+    banner(S.ctx, S.api, 'Get ready', '');
+  }
 }
 
 function pause() {
   if (!S || S.paused || S.over) return;
   S.paused = true;
   Sound.back();
-  openModal({
+  S.menu = openModal({
     title: 'Paused',
     sub: S.def.title,
     className: 'game-menu',
@@ -134,8 +149,44 @@ function pause() {
       { label: 'Restart', icon: 'refresh', run: restart },
       { label: 'Quit', icon: 'power', run: () => quitGame() },
     ],
-    onClose: () => { if (S && S.paused) resume(); },
+    onClose: () => { if (S && S.paused && !S.suspended) resume(); },
   });
+}
+
+// The Xbox button: leave the game exactly as it is and hide it, so the same button can bring it back.
+function suspend() {
+  if (!S || S.suspended) return false;
+  if (S.over) { const m = S.menu; quitGame(); m?.close(); return false; }
+  S.suspended = true;
+  S.paused = true;
+  S.menu?.close();
+  S.menu = null;
+  cancelAnimationFrame(S.raf);
+  keepBest(S);
+  S.layer.classList.remove('open');
+  Input.mode = 'ui';
+  document.documentElement.classList.remove('in-game');
+  store.emit('stats');
+  return true;
+}
+
+function resumeSuspended() {
+  if (!S || !S.suspended) return;
+  S.suspended = false;
+  S.layer.classList.add('open');
+  Input.mode = 'game';
+  document.documentElement.classList.add('in-game');
+  S.resize();
+  resume();
+  S.hold = 1;
+  S.raf = requestAnimationFrame(frame);
+}
+
+// A score reached before leaving still counts as a best (the HUD already showed it as one).
+function keepBest(s) {
+  if (s.over || !(s.api.score > (store.data.scores[s.id] || 0))) return;
+  store.data.scores[s.id] = s.api.score;
+  store.save(true);
 }
 
 function resume() {
@@ -167,7 +218,7 @@ function over(score) {
   Sound.game(isBest && score > 0 ? 'best' : 'over');
   setTimeout(() => {
     if (!S || !S.over) return;
-    openModal({
+    S.menu = openModal({
       title: isBest && score > 0 ? 'New best' : 'Game over',
       sub: `Score ${score}   ·   Best ${Math.max(prev, score)}`,
       className: 'game-menu',
@@ -187,11 +238,7 @@ export function quitGame() {
   cancelAnimationFrame(s.raf);
   removeEventListener('resize', s.resize);
   addPlayTime(s.id, s.playMs);
-  // A score reached before quitting still counts as a best (the HUD already showed it as one).
-  if (!s.over && s.api.score > (store.data.scores[s.id] || 0)) {
-    store.data.scores[s.id] = s.api.score;
-    store.save(true);
-  }
+  keepBest(s);
   s.layer.classList.remove('open');
   Input.mode = 'ui';
   document.documentElement.classList.remove('in-game');
@@ -199,4 +246,4 @@ export function quitGame() {
   store.emit('stats');
 }
 
-document.addEventListener('visibilitychange', () => { if (document.hidden && S) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S) { keepBest(S); pause(); } });

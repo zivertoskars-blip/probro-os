@@ -2,7 +2,7 @@
 import { el, btn } from '../ui.js';
 import { Focus } from '../focus.js';
 import { store } from '../store.js';
-import { coverURL } from '../art.js';
+import { coverURL, coverImg } from '../covers.js';
 import { setAmbient } from '../ambient.js';
 import { allItems, groupLabel } from '../catalog.js';
 import { detailsSheet, itemOptions, editCustom } from '../actions.js';
@@ -48,7 +48,7 @@ export function library(container) {
     }
     grid.replaceChildren(...list.map(it => {
       const t = el('button', { type: 'button', class: 'tile f', 'aria-label': it.title },
-        el('span', { class: 'tile-art' }, el('img', { src: coverURL(it), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' })),
+        el('span', { class: 'tile-art' }, coverImg(it, { loading: 'lazy' })),
         el('span', { class: 'tile-name', text: it.title }),
         el('span', { class: 'tile-sub', text: groupLabel(it) }));
       t.addEventListener('click', () => detailsSheet(it));
@@ -59,7 +59,7 @@ export function library(container) {
   }
 
   render();
-  const off = store.on(topic => { if (topic !== 'settings') render(); });
+  const off = store.on(topic => { if (topic !== 'settings' && topic !== 'icons') render(); });
 
   return {
     focus() {

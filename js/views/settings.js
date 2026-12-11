@@ -166,6 +166,7 @@ const BUILD = {
       info('Status', p ? 'Connected' : 'Not detected',
         p ? p.name : 'Press any button on your controller. To pair a new one, use iOS Settings › Bluetooth.'),
       action('Test controller', 'See every button and stick respond live.', controllerTest),
+      action('Xbox button', 'Goes Home, then back to where you were. Set up iOS so it also works from other games.', xboxButtonGuide),
       toggle('Swap Ⓐ and Ⓑ', 'Use Ⓑ to select and Ⓐ to go back.', 'swapAB'),
       slider('Stick dead zone', 'Raise it if the stick drifts on its own.', {
         min: 0.1, max: 0.5, step: 0.05,
@@ -223,7 +224,7 @@ const BUILD = {
       isStandalone() ? null : 'Add PROBRO to your Home Screen for full screen and offline use.'),
     info('Screen', `${innerWidth} × ${innerHeight} pt · ${devicePixelRatio}x`),
     info('Controller support', 'getGamepads' in navigator ? 'Available' : 'Not available', 'Uses the browser Gamepad API (Xbox, PlayStation and MFi controllers).'),
-    info('Privacy', 'Stays on this device', 'No account and no tracking. Your data never leaves this iPhone unless you back it up.'),
+    info('Privacy', 'Stays on this device', 'No account and no tracking. Your data never leaves this iPhone unless you back it up. App icons come from Apple, Xbox and NVIDIA, and from websites you add.'),
   ],
 };
 
@@ -321,6 +322,22 @@ export function settings(container) {
   };
 }
 
+// ---- Xbox button --------------------------------------------------------------------------
+
+export function xboxButtonGuide() {
+  const b = t => el('b', { text: t });
+  openModal({
+    title: 'Xbox button',
+    sub: 'In PROBRO, press it once for Home and again to go back to where you were, even into a paused game. View does the same. In other games iOS controls the button, so set it once:',
+    content: el('ol', { class: 'steps' },
+      el('li', {}, 'On your iPhone, open ', b('Settings'), ' › ', b('General'), ' › ', b('Game Controller'), ' › ', b('Shortcuts'), '.'),
+      el('li', {}, 'Choose ', b('PROBRO'), ' as the app to open, if iOS lists it.'),
+      el('li', {}, 'In a game, ', b('hold the Xbox button'), ' for about two seconds.'),
+      el('li', {}, 'Not listed? Swipe right along the very bottom of the screen to go back to PROBRO.')),
+    actions: [{ label: 'Test the button', icon: 'pad', run: controllerTest }, { label: 'Done', primary: true }],
+  });
+}
+
 // ---- controller tester --------------------------------------------------------------------
 
 export function controllerTest() {
@@ -337,13 +354,14 @@ export function controllerTest() {
       el('div', { class: 'pt-side' },
         stick('lstick'),
         el('div', { class: 'pt-dpad' }, mk('up', '▲', 'd up'), mk('left', '◀', 'd left'), mk('right', '▶', 'd right'), mk('down', '▼', 'd down'))),
-      el('div', { class: 'pt-center' }, mk('view', 'View', 'wide'), mk('menu', 'Menu', 'wide'), mk('ls', 'LS', 'wide'), mk('rs', 'RS', 'wide')),
+      el('div', { class: 'pt-center' }, mk('home', 'Xbox', 'wide xb'), mk('view', 'View', 'wide'), mk('menu', 'Menu', 'wide'), mk('ls', 'LS', 'wide'), mk('rs', 'RS', 'wide')),
       el('div', { class: 'pt-side' },
         el('div', { class: 'pt-face' }, mk('y', 'Y', 'f-y'), mk('x', 'X', 'f-x'), mk('b', 'B', 'f-b'), mk('a', 'A', 'f-a')),
         stick('rstick'))),
     el('p', { class: 'pt-status' }));
 
   let hold = 0;
+  let homeSeen = false;
   const m = openModal({
     title: 'Controller test',
     sub: 'Press buttons and move the sticks. Hold Ⓑ for one second to exit.',
@@ -357,7 +375,7 @@ export function controllerTest() {
     if (m.closed) return;
     requestAnimationFrame(loop);
     const s = Input.state;
-    for (const k of ['a', 'b', 'x', 'y', 'lb', 'rb', 'view', 'menu', 'ls', 'rs', 'up', 'down', 'left', 'right']) B[k].classList.toggle('on', !!s[k]);
+    for (const k of ['a', 'b', 'x', 'y', 'lb', 'rb', 'home', 'view', 'menu', 'ls', 'rs', 'up', 'down', 'left', 'right']) B[k].classList.toggle('on', !!s[k]);
     B.lt._fill.style.transform = `scaleY(${s.ltv || (s.lt ? 1 : 0)})`;
     B.rt._fill.style.transform = `scaleY(${s.rtv || (s.rt ? 1 : 0)})`;
     const r = R();
@@ -365,7 +383,8 @@ export function controllerTest() {
     B.rstick._dot.style.transform = `translate(${(s.rx * r).toFixed(1)}px, ${(s.ry * r).toFixed(1)}px)`;
     B.lstick.classList.toggle('on', !!s.ls);
     B.rstick.classList.toggle('on', !!s.rs);
-    status.textContent = Input.pad ? `${Input.pad.name}${Input.hasVibration ? ' · vibration available' : ''}` : 'No controller detected yet — press any button on it.';
+    if (s.home) homeSeen = true;
+    status.textContent = Input.pad ? `${Input.pad.name}${Input.hasVibration ? ' · vibration available' : ''}${homeSeen ? ' · Xbox button works here' : ''}` : 'No controller detected yet — press any button on it.';
     if (s.b) {
       if (!hold) hold = now;
       else if (now - hold > 1000) { Sound.back(); m.close(); }

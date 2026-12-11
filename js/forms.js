@@ -1,5 +1,5 @@
 // PROBRO OS — form fields for modals. Text entry uses the iPhone keyboard (tap the field).
-import { el, openModal } from './ui.js';
+import { el, btn, openModal } from './ui.js';
 import { Sound } from './sound.js';
 
 export function textField({ label, value = '', placeholder = '', inputmode, maxlength = 120, autocap = 'off', type = 'text' }) {
@@ -36,6 +36,47 @@ export function segField({ label, options, value, onChange }) {
   return {
     el: el('div', { class: 'field' }, label ? el('span', { class: 'field-label', text: label }) : null, row),
     get value() { return v; },
+  };
+}
+
+// Icon picker: a photo from the iPhone and, if `search` is given, icons found in the App Store.
+export function coverField({ value = null, search = null }) {
+  let cover = value || null;
+  const preview = el('span', { class: 'cover-preview' });
+  const note = el('p', { class: 'field-help', hidden: true });
+  const found = el('div', { class: 'icon-results', 'data-zone': 'icon-results', hidden: true });
+  const say = t => { note.textContent = t || ''; note.hidden = !t; };
+  const set = v => {
+    cover = v;
+    preview.style.backgroundImage = v ? `url("${v}")` : '';
+    preview.classList.toggle('empty', !v);
+  };
+  set(cover);
+  const find = async () => {
+    found.hidden = true;
+    const job = search();
+    if (!job) return say('Type a name above first.');
+    say('Searching the App Store…');
+    try {
+      const list = await job;
+      if (!list.length) return say('No app with that name was found.');
+      say('Choose an icon:');
+      found.replaceChildren(...list.map(r => el('button', {
+        type: 'button', class: 'mini f', 'aria-label': r.name, title: r.name,
+        onclick: () => { Sound.select(); set(r.url); say(r.name); },
+      }, el('img', { src: r.url, alt: '' }))));
+      found.hidden = false;
+    } catch { say('Couldn’t reach the App Store. Are you online?'); }
+  };
+  return {
+    el: el('div', { class: 'field' },
+      el('span', { class: 'field-label', text: 'Icon (optional)' }),
+      el('div', { class: 'cover-row' }, preview,
+        search ? btn('Find icon', { icon: 'store', small: true, onClick: find }) : null,
+        btn('Choose photo', { icon: 'image', small: true, onClick: async () => { const img = await pickImage(); if (img) { set(img); say(''); } } }),
+        btn('Use default', { small: true, onClick: () => { set(null); say(''); } })),
+      note, found),
+    get value() { return cover; },
   };
 }
 
